@@ -6,9 +6,9 @@ on:
     paths-ignore:
       - '*.md'
   pull_request:
+    # No paths-ignore here: ubuntu-latest is a required check, so it must
+    # report on every PR (markdown-only PRs would otherwise hang).
     branches: [master]
-    paths-ignore:
-      - '*.md'
 
 permissions: {}
 
