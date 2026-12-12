@@ -18,6 +18,8 @@ import {
 import { passwordStrength } from "check-password-strength";
 import jwt from "jsonwebtoken";
 import { Settings } from "../settings";
+import fs, { promises as fsAsync } from "fs";
+import path from "path";
 
 export class MainSocketHandler extends SocketHandler {
     create(socket : DockgeSocket, server : DockgeServer) {
@@ -242,6 +244,12 @@ export class MainSocketHandler extends SocketHandler {
                 checkLogin(socket);
                 const data = await Settings.getSettings("general");
 
+                if (fs.existsSync(path.join(server.stacksDir, "global.env"))) {
+                    data.globalENV = fs.readFileSync(path.join(server.stacksDir, "global.env"), "utf-8");
+                } else {
+                    data.globalENV = "# VARIABLE=value #comment";
+                }
+
                 callback({
                     ok: true,
                     data: data,
@@ -269,6 +277,32 @@ export class MainSocketHandler extends SocketHandler {
                 const currentDisabledAuth = await Settings.get("disableAuth");
                 if (!currentDisabledAuth && data.disableAuth) {
                     await doubleCheckPassword(socket, currentPassword);
+                }
+                // Handle global.env
+                if (data.globalENV && data.globalENV != "# VARIABLE=value #comment") {
+                    await fsAsync.writeFile(path.join(server.stacksDir, "global.env"), data.globalENV);
+                } else {
+                    await fsAsync.rm(path.join(server.stacksDir, "global.env"), {
+                        recursive: true,
+                        force: true
+                    });
+                }
+                delete data.globalENV;
+
+                // Branding: the icon is stored as a data URL and sent to every client, so keep it small
+                if (data.appName !== undefined && data.appName !== null) {
+                    if (typeof data.appName !== "string" || data.appName.length > 64) {
+                        throw new Error("App name must be at most 64 characters");
+                    }
+                    data.appName = data.appName.trim();
+                }
+                if (data.appIcon) {
+                    if (typeof data.appIcon !== "string" || !/^data:image\/(png|jpeg|gif|webp|svg\+xml|x-icon|vnd\.microsoft\.icon);base64,/.test(data.appIcon)) {
+                        throw new Error("App icon must be an image");
+                    }
+                    if (data.appIcon.length > 700 * 1024) {
+                        throw new Error("App icon must be smaller than 512 KB");
+                    }
                 }
 
                 await Settings.setSettings("general", data);

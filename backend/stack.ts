@@ -20,6 +20,10 @@ import { InteractiveTerminal, Terminal } from "./terminal";
 import childProcessAsync from "promisify-child-process";
 import { Settings } from "./settings";
 
+export interface DeleteOptions {
+    deleteStackFiles: boolean
+}
+
 export class Stack {
 
     name: string;
@@ -74,6 +78,7 @@ export class Stack {
             ...obj,
             composeYAML: this.composeYAML,
             composeENV: this.composeENV,
+            gitRepos: await this.getGitBuildRepos(),
             primaryHostname,
         };
     }
@@ -93,7 +98,7 @@ export class Stack {
      * Get the status of the stack from `docker compose ps --format json`
      */
     async ps() : Promise<object> {
-        let res = await childProcessAsync.spawn("docker", [ "compose", "ps", "--format", "json" ], {
+        let res = await childProcessAsync.spawn("docker", this.getComposeOptions("ps", "--format", "json"), {
             cwd: this.path,
             encoding: "utf-8",
         });
@@ -195,38 +200,38 @@ export class Stack {
         }
 
         // Write or overwrite the compose.yaml
-        await fsAsync.writeFile(path.join(dir, this._composeFileName), this.composeYAML);
-
-        const envPath = path.join(dir, ".env");
-
-        // Write or overwrite the .env
-        // If .env is not existing and the composeENV is empty, we don't need to write it
-        if (await fileExists(envPath) || this.composeENV.trim() !== "") {
-            await fsAsync.writeFile(envPath, this.composeENV);
+        fs.writeFileSync(path.join(dir, this._composeFileName), this.composeYAML);
+        if (process.env.PUID && process.env.PGID) {
+            const uid = Number(process.env.PUID);
+            const gid = Number(process.env.PGID);
+            fs.lchownSync(dir, uid, gid);
+            fs.chownSync(path.join(dir, this._composeFileName), uid, gid);
         }
     }
 
     async deploy(socket : DockgeSocket) : Promise<number> {
         const terminalName = getComposeTerminalName(socket.endpoint, this.name);
-        let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", [ "compose", "up", "-d", "--remove-orphans" ], this.path);
+        let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", this.getComposeOptions("up", "-d", "--remove-orphans"), this.path);
         if (exitCode !== 0) {
             throw new Error("Failed to deploy, please check the terminal output for more information.");
         }
         return exitCode;
     }
 
-    async delete(socket: DockgeSocket) : Promise<number> {
+    async delete(socket: DockgeSocket, options: DeleteOptions) : Promise<number> {
         const terminalName = getComposeTerminalName(socket.endpoint, this.name);
-        let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", [ "compose", "down", "--remove-orphans" ], this.path);
+        let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", this.getComposeOptions("down", "--remove-orphans"), this.path);
         if (exitCode !== 0) {
             throw new Error("Failed to delete, please check the terminal output for more information.");
         }
 
-        // Remove the stack folder
-        await fsAsync.rm(this.path, {
-            recursive: true,
-            force: true
-        });
+        if (options.deleteStackFiles) {
+            // Remove the stack folder
+            await fsAsync.rm(this.path, {
+                recursive: true,
+                force: true
+            });
+        }
 
         return exitCode;
     }
@@ -310,6 +315,7 @@ export class Stack {
         }
 
         let composeList = JSON.parse(res.stdout.toString());
+        let statusList = await this.convertStatusList(composeList);
 
         for (let composeStack of composeList) {
             let stack = stackList.get(composeStack.Name);
@@ -324,7 +330,7 @@ export class Stack {
                 stackList.set(composeStack.Name, stack);
             }
 
-            stack._status = this.statusConvert(composeStack.Status);
+            stack._status = statusList.get(composeStack.Name) ?? UNKNOWN;
             stack._configFilePath = composeStack.ConfigFiles;
         }
 
@@ -346,13 +352,49 @@ export class Stack {
             return statusList;
         }
 
-        let composeList = JSON.parse(res.stdout.toString());
+        return this.convertStatusList(JSON.parse(res.stdout.toString()));
+    }
+
+    /**
+     * Convert the `docker compose ls` output to a status map.
+     * A stack with running services whose exited containers all exited with code 0
+     * (one-shot init/migration jobs) counts as running.
+     */
+    static async convertStatusList(composeList : { Name: string, Status: string }[]) : Promise<Map<string, number>> {
+        let statusList = new Map<string, number>();
+        let mixed = composeList.filter((s) => s.Status.includes("exited") && s.Status.includes("running"));
+        let failedProjects = mixed.length > 0 ? await this.getFailedProjects() : new Set<string>();
 
         for (let composeStack of composeList) {
-            statusList.set(composeStack.Name, this.statusConvert(composeStack.Status));
+            let status = this.statusConvert(composeStack.Status);
+            if (mixed.includes(composeStack) && !failedProjects.has(composeStack.Name)) {
+                status = RUNNING;
+            }
+            statusList.set(composeStack.Name, status);
         }
-
         return statusList;
+    }
+
+    /**
+     * Compose projects that have at least one container exited with a non-zero code
+     */
+    static async getFailedProjects() : Promise<Set<string>> {
+        let failed = new Set<string>();
+        try {
+            let res = await childProcessAsync.spawn("docker", [ "ps", "-a", "--filter", "status=exited", "--format", "{{.Label \"com.docker.compose.project\"}}\t{{.Status}}" ], {
+                encoding: "utf-8",
+            });
+            for (let line of res.stdout?.toString().split("\n") ?? []) {
+                let [ project, status ] = line.split("\t");
+                let code = status?.match(/Exited \((-?\d+)\)/)?.[1];
+                if (project && code !== undefined && code !== "0") {
+                    failed.add(project);
+                }
+            }
+        } catch (e) {
+            log.error("getFailedProjects", e);
+        }
+        return failed;
     }
 
     /**
@@ -407,9 +449,22 @@ export class Stack {
         return stack;
     }
 
+    getComposeOptions(command : string, ...extraOptions : string[]) {
+        //--env-file ./../global.env --env-file .env
+        let options = [ "compose", command, ...extraOptions ];
+        if (fs.existsSync(path.join(this.server.stacksDir, "global.env"))) {
+            if (fs.existsSync(path.join(this.path, ".env"))) {
+                options.splice(1, 0, "--env-file", "./.env");
+            }
+            options.splice(1, 0, "--env-file", "../global.env");
+        }
+        console.log(options);
+        return options;
+    }
+
     async start(socket: DockgeSocket) {
         const terminalName = getComposeTerminalName(socket.endpoint, this.name);
-        let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", [ "compose", "up", "-d", "--remove-orphans" ], this.path);
+        let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", this.getComposeOptions("up", "-d", "--remove-orphans"), this.path);
         if (exitCode !== 0) {
             throw new Error("Failed to start, please check the terminal output for more information.");
         }
@@ -418,7 +473,7 @@ export class Stack {
 
     async stop(socket: DockgeSocket) : Promise<number> {
         const terminalName = getComposeTerminalName(socket.endpoint, this.name);
-        let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", [ "compose", "stop" ], this.path);
+        let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", this.getComposeOptions("stop"), this.path);
         if (exitCode !== 0) {
             throw new Error("Failed to stop, please check the terminal output for more information.");
         }
@@ -427,7 +482,7 @@ export class Stack {
 
     async restart(socket: DockgeSocket) : Promise<number> {
         const terminalName = getComposeTerminalName(socket.endpoint, this.name);
-        let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", [ "compose", "restart" ], this.path);
+        let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", this.getComposeOptions("restart"), this.path);
         if (exitCode !== 0) {
             throw new Error("Failed to restart, please check the terminal output for more information.");
         }
@@ -436,20 +491,145 @@ export class Stack {
 
     async down(socket: DockgeSocket) : Promise<number> {
         const terminalName = getComposeTerminalName(socket.endpoint, this.name);
-        let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", [ "compose", "down" ], this.path);
+        let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", this.getComposeOptions("down"), this.path);
         if (exitCode !== 0) {
             throw new Error("Failed to down, please check the terminal output for more information.");
         }
         return exitCode;
     }
 
-    async update(socket: DockgeSocket) {
+    /**
+     * Find git repositories that are used as local build contexts by this stack.
+     * Only build contexts inside the stack folder are considered, e.g. `build: ./app`
+     * where `./app` (or the stack folder itself) is a git clone.
+     * Returns the repo root paths relative to the stack folder ("." for the stack folder itself).
+     */
+    async getGitBuildRepos() : Promise<string[]> {
+        if (!this.isManagedByDockge) {
+            return [];
+        }
+
+        let services : Record<string, unknown>;
+        try {
+            services = yaml.parse(this.composeYAML)?.services ?? {};
+        } catch (e) {
+            return [];
+        }
+
+        const stackDir = path.resolve(this.fullPath);
+        const repoSet = new Set<string>();
+
+        for (const service of Object.values(services)) {
+            const build = (service as { build?: unknown })?.build;
+            let context : unknown;
+            if (typeof build === "string") {
+                context = build;
+            } else if (build && typeof build === "object") {
+                context = (build as { context?: unknown }).context ?? ".";
+            } else {
+                continue;
+            }
+
+            // Skip remote contexts (git URLs, tarballs) and ones that need variable interpolation
+            if (typeof context !== "string" || context.includes("://") || context.startsWith("git@") || context.includes("$")) {
+                continue;
+            }
+
+            const contextDir = path.resolve(stackDir, context);
+            if (path.relative(stackDir, contextDir).startsWith("..")) {
+                continue;
+            }
+
+            // Walk up from the build context to the stack folder, looking for a .git entry
+            let dir = contextDir;
+            while (true) {
+                if (await fileExists(path.join(dir, ".git"))) {
+                    repoSet.add(path.relative(stackDir, dir) || ".");
+                    break;
+                }
+                if (dir === stackDir) {
+                    break;
+                }
+                dir = path.dirname(dir);
+            }
+        }
+
+        return [ ...repoSet ];
+    }
+
+    /**
+     * `git pull --ff-only` every git repo used as a build context.
+     */
+    async pullGitRepos(socket: DockgeSocket, repos : string[]) {
         const terminalName = getComposeTerminalName(socket.endpoint, this.name);
-        let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", [ "compose", "pull" ], this.path);
+        for (const repo of repos) {
+            // The stacks folder is usually owned by another user than the one Dockge runs as
+            const exitCode = await Terminal.exec(this.server, socket, terminalName, "git", [ "-c", "safe.directory=*", "pull", "--ff-only" ], path.join(this.fullPath, repo));
+            if (exitCode !== 0) {
+                throw new Error(`Failed to git pull "${repo}", please check the terminal output for more information.`);
+            }
+        }
+    }
+
+    /**
+     * Update pull: for stacks that build from a git repo, git pull and rebuild the buildable services only.
+     * Other stacks: pull all images.
+     * Then restart if running.
+     */
+    async update(socket: DockgeSocket) {
+        const repos = await this.getGitBuildRepos();
+        const exitCode = repos.length > 0 ? await this.pullGitAndBuild(socket, repos) : await this.pullImages(socket, false);
+        return this.upIfRunning(socket, exitCode);
+    }
+
+    /**
+     * Update images: pull newer images for all services, then restart if running.
+     * For stacks with git build contexts, locally built images (and services reusing them) are skipped.
+     */
+    async updateImages(socket: DockgeSocket) {
+        const isGitStack = (await this.getGitBuildRepos()).length > 0;
+        const exitCode = await this.pullImages(socket, isGitStack);
+        return this.upIfRunning(socket, exitCode);
+    }
+
+    /**
+     * Update all: git pull + rebuild, pull the other images, then restart once if running.
+     */
+    async updateAll(socket: DockgeSocket) {
+        const repos = await this.getGitBuildRepos();
+        if (repos.length > 0) {
+            await this.pullGitAndBuild(socket, repos);
+        }
+        const exitCode = await this.pullImages(socket, repos.length > 0);
+        return this.upIfRunning(socket, exitCode);
+    }
+
+    protected async pullGitAndBuild(socket: DockgeSocket, repos : string[]) : Promise<number> {
+        const terminalName = getComposeTerminalName(socket.endpoint, this.name);
+        await this.pullGitRepos(socket, repos);
+
+        // Always build: unchanged sources hit the build cache, and it also picks up a manual git pull
+        const exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", this.getComposeOptions("build"), this.path);
+        if (exitCode !== 0) {
+            throw new Error("Failed to build, please check the terminal output for more information.");
+        }
+        return exitCode;
+    }
+
+    protected async pullImages(socket: DockgeSocket, skipLocalImages : boolean) : Promise<number> {
+        const terminalName = getComposeTerminalName(socket.endpoint, this.name);
+        const args = this.getComposeOptions("pull");
+        if (skipLocalImages) {
+            args.push("--ignore-buildable", "--ignore-pull-failures");
+        }
+        const exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", args, this.path);
         if (exitCode !== 0) {
             throw new Error("Failed to pull, please check the terminal output for more information.");
         }
+        return exitCode;
+    }
 
+    protected async upIfRunning(socket: DockgeSocket, exitCode : number) {
         // If the stack is not running, we don't need to restart it
         await this.updateStatus();
         log.debug("update", "Status: " + this.status);
@@ -457,7 +637,8 @@ export class Stack {
             return exitCode;
         }
 
-        exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", [ "compose", "up", "-d", "--remove-orphans" ], this.path);
+        const terminalName = getComposeTerminalName(socket.endpoint, this.name);
+        exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", this.getComposeOptions("up", "-d", "--remove-orphans"), this.path);
         if (exitCode !== 0) {
             throw new Error("Failed to restart, please check the terminal output for more information.");
         }
@@ -466,7 +647,7 @@ export class Stack {
 
     async joinCombinedTerminal(socket: DockgeSocket) {
         const terminalName = getCombinedTerminalName(socket.endpoint, this.name);
-        const terminal = Terminal.getOrCreateTerminal(this.server, terminalName, "docker", [ "compose", "logs", "-f", "--tail", "100" ], this.path);
+        const terminal = Terminal.getOrCreateTerminal(this.server, terminalName, "docker", this.getComposeOptions("logs", "-f", "--tail", "100"), this.path);
         terminal.enableKeepAlive = true;
         terminal.rows = COMBINED_TERMINAL_ROWS;
         terminal.cols = COMBINED_TERMINAL_COLS;
@@ -487,7 +668,7 @@ export class Stack {
         let terminal = Terminal.getTerminal(terminalName);
 
         if (!terminal) {
-            terminal = new InteractiveTerminal(this.server, terminalName, "docker", [ "compose", "exec", serviceName, shell ], this.path);
+            terminal = new InteractiveTerminal(this.server, terminalName, "docker", this.getComposeOptions("exec", serviceName, shell), this.path);
             terminal.rows = TERMINAL_ROWS;
             log.debug("joinContainerTerminal", "Terminal created");
         }
@@ -497,10 +678,10 @@ export class Stack {
     }
 
     async getServiceStatusList() {
-        let statusList = new Map<string, number>();
+        let statusList = new Map<string, Array<object>>();
 
         try {
-            let res = await childProcessAsync.spawn("docker", [ "compose", "ps", "--format", "json" ], {
+            let res = await childProcessAsync.spawn("docker", this.getComposeOptions("ps", "--format", "json"), {
                 cwd: this.path,
                 encoding: "utf-8",
             });
@@ -511,13 +692,24 @@ export class Stack {
 
             let lines = res.stdout?.toString().split("\n");
 
+            const addLine = (obj: { Service: string, State: string, Name: string, Health: string }) => {
+                if (!statusList.has(obj.Service)) {
+                    statusList.set(obj.Service, []);
+                }
+                statusList.get(obj.Service)?.push({
+                    status: obj.Health || obj.State,
+                    state: obj.State,
+                    name: obj.Name
+                });
+            };
+
             for (let line of lines) {
                 try {
                     let obj = JSON.parse(line);
-                    if (obj.Health === "") {
-                        statusList.set(obj.Service, obj.State);
+                    if (obj instanceof Array) {
+                        obj.forEach(addLine);
                     } else {
-                        statusList.set(obj.Service, obj.Health);
+                        addLine(obj);
                     }
                 } catch (e) {
                 }
@@ -528,12 +720,11 @@ export class Stack {
             log.error("getServiceStatusList", e);
             return statusList;
         }
-
     }
 
     async startService(socket: DockgeSocket, serviceName: string) {
         const terminalName = getComposeTerminalName(socket.endpoint, this.name);
-        const exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", ["compose", "up", "-d", serviceName], this.path);
+        const exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", this.getComposeOptions("up", "-d", serviceName), this.path);
         if (exitCode !== 0) {
             throw new Error(`Failed to start service ${serviceName}, please check logs for more information.`);
         }
@@ -543,7 +734,7 @@ export class Stack {
 
     async stopService(socket: DockgeSocket, serviceName: string): Promise<number> {
         const terminalName = getComposeTerminalName(socket.endpoint, this.name);
-        const exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", ["compose", "stop", serviceName], this.path);
+        const exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", this.getComposeOptions("stop", serviceName), this.path);
         if (exitCode !== 0) {
             throw new Error(`Failed to stop service ${serviceName}, please check logs for more information.`);
         }
@@ -553,7 +744,7 @@ export class Stack {
 
     async restartService(socket: DockgeSocket, serviceName: string): Promise<number> {
         const terminalName = getComposeTerminalName(socket.endpoint, this.name);
-        const exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", ["compose", "restart", serviceName], this.path);
+        const exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", this.getComposeOptions("restart", serviceName), this.path);
         if (exitCode !== 0) {
             throw new Error(`Failed to restart service ${serviceName}, please check logs for more information.`);
         }

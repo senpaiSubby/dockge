@@ -1,7 +1,7 @@
 import { AgentSocketHandler } from "../agent-socket-handler";
 import { DockgeServer } from "../dockge-server";
 import { callbackError, callbackResult, checkLogin, DockgeSocket, ValidationError } from "../util-server";
-import { Stack } from "../stack";
+import { DeleteOptions, Stack } from "../stack";
 import { AgentSocket } from "../../common/agent-socket";
 
 export class DockerSocketHandler extends AgentSocketHandler {
@@ -40,7 +40,12 @@ export class DockerSocketHandler extends AgentSocketHandler {
             }
         });
 
-        agentSocket.on("deleteStack", async (name : unknown, callback) => {
+        agentSocket.on("deleteStack", async (name : unknown, deleteOptions : unknown, callback?) => {
+            // Older Dockge instances call deleteStack(name, callback) without options
+            if (typeof(deleteOptions) === "function") {
+                callback = deleteOptions;
+                deleteOptions = undefined;
+            }
             try {
                 checkLogin(socket);
                 if (typeof(name) !== "string") {
@@ -48,8 +53,13 @@ export class DockerSocketHandler extends AgentSocketHandler {
                 }
                 const stack = await Stack.getStack(server, name);
 
+                const options : DeleteOptions = {
+                    // Default to the previous behaviour (delete everything) when no options are sent
+                    deleteStackFiles: (deleteOptions as DeleteOptions | undefined)?.deleteStackFiles ?? true,
+                };
+
                 try {
-                    await stack.delete(socket);
+                    await stack.delete(socket, options);
                 } catch (e) {
                     server.sendStackList();
                     throw e;
@@ -198,6 +208,50 @@ export class DockerSocketHandler extends AgentSocketHandler {
             }
         });
 
+        // updateStackAll: git pull + build and pull images (for stacks that build from a git repo)
+        agentSocket.on("updateStackAll", async (stackName : unknown, callback) => {
+            try {
+                checkLogin(socket);
+
+                if (typeof(stackName) !== "string") {
+                    throw new ValidationError("Stack name must be a string");
+                }
+
+                const stack = await Stack.getStack(server, stackName);
+                await stack.updateAll(socket);
+                callbackResult({
+                    ok: true,
+                    msg: "Updated",
+                    msgi18n: true,
+                }, callback);
+                server.sendStackList();
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
+        // updateStackImages: pull images only (for stacks that build from a git repo)
+        agentSocket.on("updateStackImages", async (stackName : unknown, callback) => {
+            try {
+                checkLogin(socket);
+
+                if (typeof(stackName) !== "string") {
+                    throw new ValidationError("Stack name must be a string");
+                }
+
+                const stack = await Stack.getStack(server, stackName);
+                await stack.updateImages(socket);
+                callbackResult({
+                    ok: true,
+                    msg: "Updated",
+                    msgi18n: true,
+                }, callback);
+                server.sendStackList();
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
         // down stack
         agentSocket.on("downStack", async (stackName : unknown, callback) => {
             try {
@@ -235,6 +289,22 @@ export class DockerSocketHandler extends AgentSocketHandler {
                     ok: true,
                     serviceStatusList,
                 }, callback);
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
+        // Docker stats
+        agentSocket.on("dockerStats", async (callback) => {
+            try {
+                checkLogin(socket);
+
+                const dockerStats = Object.fromEntries(await server.getDockerStats());
+                callbackResult({
+                    ok: true,
+                    dockerStats,
+                }, callback);
+                server.sendStackList();
             } catch (e) {
                 callbackError(e, callback);
             }

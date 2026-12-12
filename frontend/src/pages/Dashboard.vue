@@ -36,7 +36,14 @@ export default {
 </script>
 
 <style lang="scss" scoped>
+// Centred page container. AutoLog uses 1180px; the compose editor needs more room, so cap at 1400px.
 .container-fluid {
-    width: 98%;
+    max-width: 1400px;
+    padding-left: 16px;
+    padding-right: 16px;
+
+    > .row {
+        --bs-gutter-x: 20px;
+    }
 }
 </style>

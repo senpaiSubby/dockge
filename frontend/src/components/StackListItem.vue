@@ -3,7 +3,6 @@
         <Uptime :stack="stack" :fixed-width="true" class="me-2" />
         <div class="title">
             <span>{{ stackName }}</span>
-            <div v-if="$root.agentCount > 1" class="endpoint">{{ endpointDisplay }}</div>
         </div>
     </router-link>
 </template>
@@ -129,26 +128,26 @@ export default {
     padding-right: 2px !important;
 }
 
+// Base look (hover = muted, active = accent + 2px primary bar) lives in main.scss `.stack-list .item`.
 .item {
     text-decoration: none;
     display: flex;
     align-items: center;
-    min-height: 52px;
-    border-radius: 10px;
-    transition: all ease-in-out 0.15s;
+    min-height: 40px;
+    border-radius: var(--radius-sm);
+    transition: background-color 0.15s ease;
     width: 100%;
-    padding: 5px 8px;
+    padding: 6px 10px;
     &.disabled {
         opacity: 0.3;
     }
-    &:hover {
-        background-color: $highlight-white;
-    }
-    &.active {
-        background-color: #cdf8f4;
-    }
     .title {
-        margin-top: -4px;
+        font-size: 14px;
+        font-weight: 500;
+        color: var(--foreground);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
     .endpoint {
         font-size: 12px;

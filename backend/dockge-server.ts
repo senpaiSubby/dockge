@@ -427,18 +427,25 @@ export class DockgeServer {
         let versionProperty;
         let latestVersionProperty;
         let isContainer;
+        let commit;
 
         if (!hideVersion) {
             versionProperty = packageJSON.version;
+            // Git commit the image was built from (set by the Dockerfile)
+            commit = process.env.DOCKGE_COMMIT?.slice(0, 7) || undefined;
             latestVersionProperty = checkVersion.latestVersion;
             isContainer = (process.env.DOCKGE_IS_CONTAINER === "1");
         }
 
         socket.emit("info", {
             version: versionProperty,
+            commit,
             latestVersion: latestVersionProperty,
             isContainer,
             primaryHostname: await Settings.get("primaryHostname"),
+            // Branding is sent before login too, so the login page is branded as well
+            appName: await Settings.get("appName"),
+            appIcon: await Settings.get("appIcon"),
             //serverTimezone: await this.getTimezone(),
             //serverTimezoneOffset: this.getTimezoneOffset(),
         });
@@ -635,6 +642,35 @@ export class DockgeServer {
         });
 
         return list;
+    }
+
+    async getDockerStats() : Promise<Map<string, object>> {
+        let stats = new Map<string, object>();
+
+        try {
+            let res = await childProcessAsync.spawn("docker", [ "stats", "--format", "json", "--no-stream" ], {
+                encoding: "utf-8",
+            });
+
+            if (!res.stdout) {
+                return stats;
+            }
+
+            let lines = res.stdout?.toString().split("\n");
+
+            for (let line of lines) {
+                try {
+                    let obj = JSON.parse(line);
+                    stats.set(obj.Name, obj);
+                } catch (e) {
+                }
+            }
+
+            return stats;
+        } catch (e) {
+            log.error("getDockerStats", e);
+            return stats;
+        }
     }
 
     get stackDirFullPath() {

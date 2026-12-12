@@ -38,6 +38,7 @@ import {
     faAward,
     faLink,
     faChevronDown,
+    faChevronUp,
     faSignOutAlt,
     faPen,
     faExternalLinkSquareAlt,
@@ -56,6 +57,9 @@ import {
     faCloudArrowDown, faArrowsRotate,
     faChevronCircleRight,
     faChevronCircleDown,
+    faCodeBranch,
+    faSun,
+    faMoon,
 } from "@fortawesome/free-solid-svg-icons";
 
 library.add(
@@ -90,6 +94,7 @@ library.add(
     faAward,
     faLink,
     faChevronDown,
+    faChevronUp,
     faSignOutAlt,
     faPen,
     faExternalLinkSquareAlt,
@@ -113,6 +118,9 @@ library.add(
     faArrowsRotate,
     faChevronCircleRight,
     faChevronCircleDown,
+    faCodeBranch,
+    faSun,
+    faMoon,
 );
 
 export { FontAwesomeIcon };
