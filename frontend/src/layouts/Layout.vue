@@ -10,39 +10,45 @@
         </div>
 
         <!-- Desktop header -->
-        <header v-if="! $root.isMobile" class="d-flex flex-wrap justify-content-center py-3 mb-3 border-bottom">
-            <router-link to="/" class="d-flex align-items-center mb-3 mb-md-0 me-md-auto text-dark text-decoration-none">
-                <img v-if="$root.info.appIcon" class="bi me-2 ms-4 app-icon" width="40" height="40" :src="$root.info.appIcon" alt="" />
-                <object v-else class="bi me-2 ms-4" width="40" height="40" data="/icon.svg" />
-                <span class="fs-4 title">{{ $root.appName }}</span>
-            </router-link>
+        <header v-if="! $root.isMobile" class="app-header">
+            <div class="header-inner">
+                <router-link to="/" class="brand">
+                    <img v-if="$root.info.appIcon" class="app-icon" width="26" height="26" :src="$root.info.appIcon" alt="" />
+                    <object v-else class="app-icon" width="26" height="26" data="/icon.svg" />
+                    <span class="title">{{ $root.appName }}</span>
+                </router-link>
 
-            <a v-if="hasNewVersion" target="_blank" href="https://github.com/Facinorous-420/dockge/releases" class="btn btn-warning me-3">
-                <font-awesome-icon icon="arrow-alt-circle-up" /> {{ $t("newUpdate") }}
-            </a>
-
-            <ul class="nav nav-pills">
-                <li v-if="$root.loggedIn" class="nav-item me-2">
-                    <router-link to="/" class="nav-link">
-                        <font-awesome-icon icon="home" /> {{ $t("home") }}
+                <nav v-if="$root.loggedIn" ref="tabs" class="header-tabs">
+                    <router-link to="/" class="header-tab" :class="{ active: isHomeActive }">
+                        <font-awesome-icon icon="home" /> <span class="tab-label">{{ $t("home") }}</span>
                     </router-link>
-                </li>
 
-                <li v-if="$root.loggedIn" class="nav-item me-2">
-                    <router-link to="/console" class="nav-link">
-                        <font-awesome-icon icon="terminal" /> {{ $t("console") }}
+                    <router-link to="/console" class="header-tab">
+                        <font-awesome-icon icon="terminal" /> <span class="tab-label">{{ $t("console") }}</span>
                     </router-link>
-                </li>
 
-                <li v-if="$root.loggedIn" class="nav-item">
-                    <div class="dropdown dropdown-profile-pic">
-                        <div class="nav-link" data-bs-toggle="dropdown">
-                            <div class="profile-pic">{{ $root.usernameFirstChar }}</div>
-                            <font-awesome-icon icon="angle-down" />
-                        </div>
+                    <span class="tab-indicator" :style="indicatorStyle"></span>
+                </nav>
+
+                <div class="header-spacer"></div>
+
+                <a v-if="hasNewVersion" target="_blank" href="https://github.com/Facinorous-420/dockge/releases" class="btn btn-sm btn-warning update-btn">
+                    <font-awesome-icon icon="arrow-alt-circle-up" /> {{ $t("newUpdate") }}
+                </a>
+
+                <div class="header-actions">
+                    <button type="button" class="icon-btn" :title="$t('Appearance')" :aria-label="$t('Appearance')" @click="toggleTheme">
+                        <font-awesome-icon :icon="$root.isDark ? 'sun' : 'moon'" />
+                    </button>
+
+                    <div v-if="$root.loggedIn" class="dropdown dropdown-profile-pic">
+                        <button type="button" class="profile-btn" data-bs-toggle="dropdown" aria-expanded="false">
+                            <span class="profile-pic">{{ $root.usernameFirstChar }}</span>
+                            <font-awesome-icon icon="angle-down" class="chevron" />
+                        </button>
 
                         <!-- Header's Dropdown Menu -->
-                        <ul class="dropdown-menu">
+                        <ul class="dropdown-menu dropdown-menu-end">
                             <!-- Username -->
                             <li>
                                 <i18n-t v-if="$root.username != null" tag="span" keypath="signedInDisp" class="dropdown-item-text">
@@ -81,8 +87,8 @@
                             </li>
                         </ul>
                     </div>
-                </li>
-            </ul>
+                </div>
+            </div>
         </header>
 
         <main>
@@ -109,7 +115,11 @@ export default {
 
     data() {
         return {
-
+            // Position of the sliding underline under the active header tab (UI only)
+            indicator: {
+                left: 0,
+                width: 0,
+            },
         };
     },
 
@@ -131,18 +141,38 @@ export default {
             }
         },
 
+        // "/" is a prefix of every route, so mark Home active everywhere except the console.
+        isHomeActive() {
+            return !this.$route.path.startsWith("/console");
+        },
+
+        indicatorStyle() {
+            return {
+                transform: `translateX(${this.indicator.left}px)`,
+                width: `${this.indicator.width}px`,
+                opacity: this.indicator.width ? 1 : 0,
+            };
+        },
+
     },
 
     watch: {
+        "$route.path"() {
+            this.$nextTick(this.updateIndicator);
+        },
 
+        "$root.loggedIn"() {
+            this.$nextTick(this.updateIndicator);
+        },
     },
 
     mounted() {
-
+        window.addEventListener("resize", this.updateIndicator);
+        this.$nextTick(this.updateIndicator);
     },
 
     beforeUnmount() {
-
+        window.removeEventListener("resize", this.updateIndicator);
     },
 
     methods: {
@@ -150,6 +180,33 @@ export default {
             this.$root.emitAgent(ALL_ENDPOINTS, "requestStackList", (res) => {
                 this.$root.toastRes(res);
             });
+        },
+
+        /**
+         * Flip between light and dark. Settings > Appearance still offers Auto.
+         * @returns {void}
+         */
+        toggleTheme() {
+            this.$root.userTheme = this.$root.isDark ? "light" : "dark";
+        },
+
+        /**
+         * Move the header underline to the active tab
+         * @returns {void}
+         */
+        updateIndicator() {
+            const active = this.$refs.tabs?.querySelector(".header-tab.active");
+            if (!active) {
+                this.indicator = {
+                    left: 0,
+                    width: 0,
+                };
+                return;
+            }
+            this.indicator = {
+                left: active.offsetLeft,
+                width: active.offsetWidth,
+            };
         },
     },
 
@@ -159,44 +216,138 @@ export default {
 <style lang="scss" scoped>
 @import "../styles/vars.scss";
 
-.nav-link {
-    &.status-page {
-        background-color: rgba(255, 255, 255, 0.1);
+// Sticky 56px header, content centred like the page container.
+.app-header {
+    position: sticky;
+    top: 0;
+    z-index: 1020;
+    height: 56px;
+    margin-bottom: 20px;
+    background-color: color-mix(in srgb, var(--background) 88%, transparent);
+    backdrop-filter: saturate(140%) blur(8px);
+    border-bottom: 1px solid var(--border);
+}
+
+.header-inner {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    height: 100%;
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 0 16px;
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    text-decoration: none;
+    color: var(--foreground);
+    flex-shrink: 0;
+
+    .app-icon {
+        width: 26px;
+        height: 26px;
+        object-fit: contain;
+        pointer-events: none;
+    }
+
+    .title {
+        font-size: 15px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
     }
 }
 
-.bottom-nav {
-    z-index: 1000;
-    position: fixed;
-    bottom: 0;
-    height: calc(60px + env(safe-area-inset-bottom));
-    width: 100%;
+.header-tabs {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+    align-self: stretch;
+    gap: 4px;
+    margin-left: 12px;
+}
+
+.header-tab {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 10px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--muted-foreground);
+    text-decoration: none;
+    transition: color 0.15s ease;
+
+    svg {
+        font-size: 13px;
+    }
+
+    &:hover,
+    &.active {
+        color: var(--foreground);
+    }
+}
+
+.tab-indicator {
+    position: absolute;
     left: 0;
-    background-color: #fff;
-    box-shadow: 0 15px 47px 0 rgba(0, 0, 0, 0.05), 0 5px 14px 0 rgba(0, 0, 0, 0.05);
-    text-align: center;
-    white-space: nowrap;
-    padding: 0 10px env(safe-area-inset-bottom);
+    bottom: -1px;
+    height: 2px;
+    border-radius: 2px;
+    background-color: var(--primary);
+    transition: transform 0.24s var(--ease-out), width 0.24s var(--ease-out), opacity 0.15s ease;
+    pointer-events: none;
+}
+
+.header-spacer {
+    flex: 1;
+}
+
+.header-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+// 32px ghost icon buttons
+.icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--muted-foreground);
+    transition: background-color 0.15s ease, color 0.15s ease;
+
+    &:hover {
+        background-color: var(--accent);
+        color: var(--foreground);
+    }
+}
+
+.update-btn {
+    flex-shrink: 0;
+}
+
+.lost-connection {
+    padding: 8px 12px;
+    background-color: color-mix(in srgb, var(--destructive) 10%, var(--background));
+    border-bottom: 1px solid color-mix(in srgb, var(--destructive) 30%, transparent);
+    color: var(--destructive);
+    font-size: 13px;
+    position: fixed;
+    width: 100%;
+    z-index: 99999;
 
     a {
-        text-align: center;
-        width: 25%;
-        display: inline-block;
-        height: 100%;
-        padding: 8px 10px 0;
-        font-size: 13px;
-        color: #c1c1c1;
-        overflow: hidden;
-        text-decoration: none;
-
-        &.router-link-exact-active, &.active {
-            color: $primary;
-            font-weight: bold;
-        }
-
-        div {
-            font-size: 20px;
-        }
+        color: inherit;
+        text-decoration: underline;
     }
 }
 
@@ -204,84 +355,56 @@ main {
     min-height: calc(100vh - 160px);
 }
 
-.title {
-    font-weight: bold;
-}
-
-.app-icon {
-    object-fit: contain;
-}
-
-.nav {
-    margin-right: 25px;
-}
-
-.lost-connection {
-    padding: 5px;
-    background-color: crimson;
-    color: white;
-    position: fixed;
-    width: 100%;
-    z-index: 99999;
-}
-
-// Profile Pic Button with Dropdown
+// Profile button with dropdown
 .dropdown-profile-pic {
     user-select: none;
 
-    .nav-link {
-        cursor: pointer;
+    .profile-btn {
         display: flex;
-        gap: 6px;
         align-items: center;
-        background-color: rgba(200, 200, 200, 0.2);
-        padding: 0.5rem 0.8rem;
+        gap: 6px;
+        height: 32px;
+        padding: 0 8px 0 4px;
+        border: 0;
+        border-radius: var(--radius-sm);
+        background: transparent;
+        color: var(--muted-foreground);
+        cursor: pointer;
+        transition: background-color 0.15s ease, color 0.15s ease;
 
-        &:hover {
-            background-color: rgba(255, 255, 255, 0.2);
+        &:hover, &[aria-expanded="true"] {
+            background-color: var(--accent);
+            color: var(--foreground);
+        }
+
+        .chevron {
+            font-size: 11px;
         }
     }
 
     .dropdown-menu {
-        transition: all 0.2s;
-        padding-left: 0;
-        padding-bottom: 0;
-        margin-top: 8px !important;
-        border-radius: 16px;
-        overflow: hidden;
-
-        .dropdown-divider {
-            margin: 0;
-            border-top: 1px solid rgba(0, 0, 0, 0.4);
-            background-color: transparent;
-        }
+        min-width: 200px;
+        margin-top: 6px !important;
 
         .dropdown-item-text {
-            font-size: 14px;
-            padding-bottom: 0.7rem;
-        }
+            display: block;
+            font-size: 13px;
+            padding: 6px 10px 8px;
+            color: var(--muted-foreground);
 
-        .dropdown-item {
-            padding: 0.7rem 1rem;
-        }
-
-        .dark & {
-            background-color: $dark-bg;
-            color: $dark-font-color;
-            border-color: $dark-border-color;
-
-            .dropdown-item {
-                color: $dark-font-color;
-
-                &.active {
-                    color: $dark-font-color2;
-                    background-color: $highlight !important;
-                }
-
-                &:hover {
-                    background-color: $dark-bg2;
-                }
+            strong {
+                color: var(--foreground);
+                font-weight: 600;
             }
+        }
+
+        .dropdown-divider {
+            margin: 4px 0;
+        }
+
+        .dropdown-item svg {
+            width: 14px;
+            color: var(--muted-foreground);
         }
     }
 
@@ -289,29 +412,29 @@ main {
         display: flex;
         align-items: center;
         justify-content: center;
-        color: white;
-        background-color: $primary;
+        color: var(--primary-foreground);
+        background-color: var(--primary);
         width: 24px;
         height: 24px;
-        margin-right: 5px;
-        border-radius: 50rem;
-        font-weight: bold;
-        font-size: 10px;
+        border-radius: 9999px;
+        font-weight: 600;
+        font-size: 11px;
     }
 }
 
-.dark {
-    header {
-        background-color: $dark-header-bg;
-        border-bottom-color: $dark-header-bg !important;
-
-        span {
-            color: #f0f6fc;
-        }
+// Narrow screens: icons only in the tabs, keep brand mark + actions.
+@media (max-width: 640px) {
+    .header-inner {
+        gap: 8px;
     }
 
-    .bottom-nav {
-        background-color: $dark-bg;
+    .brand .title,
+    .tab-label {
+        display: none;
+    }
+
+    .header-tabs {
+        margin-left: 0;
     }
 }
 </style>

@@ -1,0 +1,135 @@
+// Design tokens (AutoLog-style look).
+// Surfaces step up: background < card < muted < secondary < accent.
+// The primary colour is for interaction only, never decoration or data.
+//
+// The theme mixin puts `light` / `dark` on <body>, and Layout.vue puts the same
+// class on its root element, so tokens are declared for both.
+
+@mixin tokens-light {
+    --background: #eceff4;
+    --foreground: #2e3440;
+    --card: #ffffff;
+    --popover: #ffffff;
+    --muted: #e5e9f0;
+    --muted-foreground: #5d6878;
+    --secondary: #d8dee9;
+    --secondary-foreground: #2e3440;
+    --accent: #e5e9f0;
+    --primary: #4c6d94;
+    --primary-rgb: 76, 109, 148;
+    --primary-foreground: #ffffff;
+    --destructive: #a8474f;
+    --destructive-rgb: 168, 71, 79;
+    --destructive-foreground: #ffffff;
+    --success: #4f7444;
+    --success-rgb: 79, 116, 68;
+    --warning: #836424;
+    --warning-rgb: 131, 100, 36;
+    --info: #47688c;
+    --info-rgb: 71, 104, 140;
+    --border: #d8dee9;
+    --input: #b6c0cf;
+    --ring: #4c6d94;
+    --selection: rgba(76, 109, 148, 0.22);
+    --shadow-card: 0 1px 2px rgba(46, 52, 64, 0.07);
+    --shadow-nav: 0 1px 2px rgba(46, 52, 64, 0.06);
+    --overlay: rgba(46, 52, 64, 0.45);
+
+    color-scheme: light;
+}
+
+@mixin tokens-dark {
+    --background: #101113;
+    --foreground: #f2f3f5;
+    --card: #17181b;
+    --popover: #1c1e22;
+    --muted: #1a1c20;
+    --muted-foreground: #9aa0a6;
+    --secondary: #1c1e22;
+    --secondary-foreground: #f2f3f5;
+    --accent: #232529;
+    --primary: #a3e635;
+    --primary-rgb: 163, 230, 53;
+    --primary-foreground: #101113;
+    --destructive: #f87171;
+    --destructive-rgb: 248, 113, 113;
+    --destructive-foreground: #101113;
+    --success: #4ade80;
+    --success-rgb: 74, 222, 128;
+    --warning: #fbbf24;
+    --warning-rgb: 251, 191, 36;
+    --info: #60a5fa;
+    --info-rgb: 96, 165, 250;
+    --border: #26282c;
+    --input: #3a3d42;
+    --ring: #a3e635;
+    --selection: rgba(163, 230, 53, 0.3);
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-nav: 0 1px 2px rgba(0, 0, 0, 0.35);
+    --overlay: rgba(0, 0, 0, 0.55);
+
+    color-scheme: dark;
+}
+
+@mixin tokens-shared {
+    --radius-xs: 6px;
+    --radius-sm: 8px;
+    --radius-md: 10px;
+    --radius-lg: 12px;
+    --radius-xl: 16px;
+    --font-sans: "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+    --danger: var(--destructive);
+    --danger-rgb: var(--destructive-rgb);
+
+    // Feed Bootstrap 5.3 runtime variables from the tokens.
+    --bs-body-bg: var(--background);
+    --bs-body-color: var(--foreground);
+    --bs-body-font-family: var(--font-sans);
+    --bs-font-sans-serif: var(--font-sans);
+    --bs-font-monospace: var(--font-mono);
+    --bs-emphasis-color: var(--foreground);
+    --bs-secondary-color: var(--muted-foreground);
+    --bs-tertiary-bg: var(--muted);
+    --bs-secondary-bg: var(--secondary);
+    --bs-border-color: var(--border);
+    --bs-border-color-translucent: var(--border);
+    --bs-primary: var(--primary);
+    --bs-primary-rgb: var(--primary-rgb);
+    --bs-danger: var(--destructive);
+    --bs-danger-rgb: var(--destructive-rgb);
+    --bs-success: var(--success);
+    --bs-success-rgb: var(--success-rgb);
+    --bs-warning: var(--warning);
+    --bs-warning-rgb: var(--warning-rgb);
+    --bs-info: var(--info);
+    --bs-info-rgb: var(--info-rgb);
+    --bs-link-color: var(--primary);
+    --bs-link-color-rgb: var(--primary-rgb);
+    --bs-link-hover-color: var(--primary);
+    --bs-link-hover-color-rgb: var(--primary-rgb);
+    --bs-focus-ring-color: color-mix(in srgb, var(--ring) 25%, transparent);
+    --bs-border-radius: var(--radius-sm);
+    --bs-border-radius-sm: var(--radius-xs);
+    --bs-border-radius-lg: var(--radius-lg);
+    --bs-code-color: var(--foreground);
+}
+
+:root {
+    @include tokens-shared;
+    @include tokens-dark; // AutoLog defaults to dark; matches Dockge's default theme
+}
+
+body.light,
+.light {
+    @include tokens-shared;
+    @include tokens-light;
+}
+
+body.dark,
+.dark {
+    @include tokens-shared;
+    @include tokens-dark;
+}

@@ -9,20 +9,18 @@
                 <!-- Left -->
                 <div class="col-md-7">
                     <!-- Stats -->
-                    <div class="shadow-box big-padding text-center mb-4">
-                        <div class="row">
-                            <div class="col">
-                                <h3>{{ $t("active") }}</h3>
-                                <span class="num active">{{ activeNum }}</span>
-                            </div>
-                            <div class="col">
-                                <h3>{{ $t("exited") }}</h3>
-                                <span class="num exited">{{ exitedNum }}</span>
-                            </div>
-                            <div class="col">
-                                <h3>{{ $t("inactive") }}</h3>
-                                <span class="num inactive">{{ inactiveNum }}</span>
-                            </div>
+                    <div class="stat-strip mb-4">
+                        <div class="stat-tile">
+                            <h3 class="stat-label">{{ $t("active") }}</h3>
+                            <span class="num active">{{ activeNum }}</span>
+                        </div>
+                        <div class="stat-tile">
+                            <h3 class="stat-label">{{ $t("exited") }}</h3>
+                            <span class="num exited">{{ exitedNum }}</span>
+                        </div>
+                        <div class="stat-tile">
+                            <h3 class="stat-label">{{ $t("inactive") }}</h3>
+                            <span class="num inactive">{{ inactiveNum }}</span>
                         </div>
                     </div>
 
@@ -326,23 +324,60 @@ export default {
 <style lang="scss" scoped>
 @import "../styles/vars";
 
-.num {
-    font-size: 30px;
+// Stat tiles: radius 10, card surface, uppercase label, mono tabular value.
+.stat-strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+}
 
-    font-weight: bold;
+.stat-tile {
+    background-color: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-card);
+    padding: 12px 16px;
+}
+
+.stat-label {
+    font-size: 11px;
+    line-height: 16px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted-foreground);
+    margin: 0 0 4px;
+}
+
+.num {
     display: block;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 19px;
+    line-height: 24px;
+    font-weight: 500;
+    color: var(--foreground);
 
     &.active {
-        color: $primary;
+        color: var(--success);
     }
 
     &.exited {
-        color: $danger;
+        color: var(--destructive);
+    }
+
+    &.inactive {
+        color: var(--muted-foreground);
     }
 }
 
 .shadow-box {
-    padding: 20px;
+    padding: 16px 20px;
+}
+
+h2 {
+    font-size: 14px;
+    letter-spacing: -0.01em;
 }
 
 table {
@@ -359,9 +394,10 @@ table {
 }
 
 .docker-run {
-    border: none;
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 15px;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    min-height: 120px;
+    padding: 12px 14px;
 }
 
 .first-row .shadow-box {
@@ -370,7 +406,11 @@ table {
 
 .remove-agent {
     cursor: pointer;
-    color: rgba(255, 255, 255, 0.3);
+    color: var(--muted-foreground);
+
+    &:hover {
+        color: var(--destructive);
+    }
 }
 
 .agent {

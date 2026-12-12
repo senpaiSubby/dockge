@@ -406,12 +406,17 @@ export default {
     display: flex;
     align-items: center;
     justify-content: center;
-    min-width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    background: rgba(255, 255, 255, 0.2);
-    font-size: 1.1rem;
-    font-weight: bold;
+    min-width: 28px;
+    height: 24px;
+    padding: 0 6px;
+    border-radius: var(--radius-xs);
+    border: 1px solid var(--border);
+    background: var(--secondary);
+    color: var(--secondary-foreground);
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+    font-weight: 500;
     margin-right: 0;
     flex-shrink: 0;
 }
@@ -419,7 +424,8 @@ export default {
 .shadow-box {
     height: calc(100vh - 150px);
     position: sticky;
-    top: 10px;
+    top: 76px;
+    padding: 8px;
 }
 
 .small-padding {
@@ -428,16 +434,11 @@ export default {
 }
 
 .list-header {
-    border-bottom: 1px solid #dee2e6;
-    border-radius: 10px 10px 0 0;
-    margin: -10px;
-    margin-bottom: 10px;
-    padding: 10px;
-
-    .dark & {
-        background-color: $dark-header-bg;
-        border-bottom: 0;
-    }
+    border-bottom: 1px solid var(--border);
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    margin: -8px;
+    margin-bottom: 8px;
+    padding: 10px 12px;
 }
 
 .header-top {
@@ -465,8 +466,9 @@ export default {
 }
 
 .search-icon {
-    padding: 10px;
-    color: #c0c0c0;
+    padding: 8px 10px;
+    font-size: 13px;
+    color: var(--muted-foreground);
 
     // Clear filter button (X)
     svg[data-icon="times"] {
@@ -509,8 +511,10 @@ export default {
 
 .agent-select {
     cursor: pointer;
-    font-size: 14px;
+    font-size: 11px;
     font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
     color: $dark-font-color3;
     padding-left: 10px;
     padding-right: 10px;
