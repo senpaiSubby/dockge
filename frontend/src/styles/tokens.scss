@@ -79,6 +79,11 @@
     --radius-xl: 16px;
     --font-sans: "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
     --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    // Code editor surface: dark in both themes, because the CodeMirror theme
+    // (dracula) is dark. Same values as the dark card/border tokens.
+    --editor-bg: #17181b;
+    --editor-border: #26282c;
+    --editor-foreground: #f8f8f2;
     --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
     --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
     --danger: var(--destructive);

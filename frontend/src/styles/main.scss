@@ -1019,6 +1019,25 @@ code {
     outline: none !important;
 }
 
+// CodeMirror boxes (compose.yaml, .env, global .env).
+// The editor uses thememirror's dark dracula theme in both app themes, so the
+// box stays dark in light mode too, like the xterm terminal next to it.
+// Otherwise dracula's pale text sits on the white light-mode card.
+.editor-box {
+    background-color: var(--editor-bg);
+    border-color: var(--editor-border);
+    color: var(--editor-foreground);
+    color-scheme: dark;
+
+    // CodeMirror's base theme sets `.ͼ1 .cm-scroller { font-family: monospace }`,
+    // which beats the font inherited from the box. This selector is more
+    // specific, so the bundled JetBrains Mono (@fontsource) is used instead of
+    // the OS default monospace (Courier New on Windows).
+    .cm-editor .cm-scroller {
+        font-family: var(--font-mono);
+    }
+}
+
 /*
  * Misc
  */
